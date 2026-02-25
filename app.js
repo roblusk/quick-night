@@ -66,10 +66,32 @@
     return a;
   }
 
-  function generateSpots(count) {
+  // City centers for demo — used when user types a city or defaults
+  const CITY_CENTERS = {
+    'new york': [40.7580, -73.9855],
+    'los angeles': [34.0522, -118.2437],
+    'chicago': [41.8781, -87.6298],
+    'miami': [25.7617, -80.1918],
+    'san francisco': [37.7749, -122.4194],
+    'las vegas': [36.1699, -115.1398],
+    'austin': [30.2672, -97.7431],
+    'seattle': [47.6062, -122.3321],
+    'default': [40.7580, -73.9855],
+  };
+
+  function getCityCenter(query) {
+    const q = (query || '').toLowerCase().trim();
+    for (const [city, coords] of Object.entries(CITY_CENTERS)) {
+      if (q.includes(city)) return coords;
+    }
+    return CITY_CENTERS['default'];
+  }
+
+  function generateSpots(count, center) {
     const types = ['hotel', 'boutique', 'motel', 'airbnb'];
     const usedNames = new Set();
     const spots = [];
+    const [cLat, cLng] = center || CITY_CENTERS['default'];
 
     for (let i = 0; i < count; i++) {
       const type = pick(types);
@@ -94,6 +116,10 @@
       const isHot = Math.random() < 0.3;
       const isDeal = Math.random() < 0.2;
 
+      // Scatter spots around the city center (roughly within a few miles)
+      const lat = cLat + (Math.random() - 0.5) * 0.06;
+      const lng = cLng + (Math.random() - 0.5) * 0.08;
+
       spots.push({
         id: i,
         name,
@@ -111,6 +137,8 @@
         available: true,
         checkIn: 'Tonight, after 3 PM',
         checkOut: 'Tomorrow, 11 AM',
+        lat,
+        lng,
       });
     }
     return spots;
@@ -191,10 +219,32 @@
     `;
   }
 
+  // ── Map Popup Rendering ───────────────────────────────────────
+  function renderMapPopup(spot) {
+    return `
+      <div class="map-popup">
+        <div class="map-popup-img" style="background-image:url('${spot.image}')"></div>
+        <div class="map-popup-body">
+          <h4>${spot.name}</h4>
+          <div class="map-popup-type">${spot.typeLabel} &middot; ${spot.neighborhood}</div>
+          <div class="map-popup-meta">
+            <span class="map-popup-price">$${spot.price}<small>/night</small></span>
+            <span class="map-popup-rating">${starString(spot.rating)}</span>
+          </div>
+          <button class="map-popup-cta" data-id="${spot.id}">View Details</button>
+        </div>
+      </div>
+    `;
+  }
+
   // ── App State ────────────────────────────────────────────────
   let allSpots = [];
   let activeFilter = 'all';
   let activeSort = 'recommended';
+  let activeView = 'grid';
+  let map = null;
+  let mapMarkers = [];
+  let highlightedMarker = null;
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => document.querySelectorAll(sel);
@@ -232,13 +282,126 @@
     } else {
       grid.innerHTML = spots.map(renderCard).join('');
     }
+    updateMapMarkers(spots);
+  }
+
+  // ── Map ────────────────────────────────────────────────────
+  function initMap(center) {
+    const [lat, lng] = center;
+    if (map) {
+      map.setView([lat, lng], 13);
+      return;
+    }
+    map = L.map('map', {
+      center: [lat, lng],
+      zoom: 13,
+      zoomControl: true,
+      attributionControl: true,
+    });
+
+    // Dark tile layer (CartoDB Dark Matter — free, no key)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+      subdomains: 'abcd',
+      maxZoom: 19,
+    }).addTo(map);
+
+    // Handle popup "View Details" clicks
+    map.on('popupopen', (e) => {
+      const btn = e.popup.getElement().querySelector('.map-popup-cta');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          const spotId = parseInt(btn.dataset.id, 10);
+          const spot = allSpots.find(s => s.id === spotId);
+          if (spot) openModal(spot);
+        });
+      }
+    });
+  }
+
+  function updateMapMarkers(spots) {
+    if (!map) return;
+    // Clear existing markers
+    mapMarkers.forEach(m => map.removeLayer(m));
+    mapMarkers = [];
+
+    spots.forEach((spot) => {
+      const icon = L.divIcon({
+        className: '',
+        html: `<div class="spot-marker" data-id="${spot.id}">$${spot.price}</div>`,
+        iconSize: [60, 28],
+        iconAnchor: [30, 14],
+      });
+
+      const marker = L.marker([spot.lat, spot.lng], { icon })
+        .bindPopup(renderMapPopup(spot), { maxWidth: 260, closeButton: true })
+        .addTo(map);
+
+      marker._spotId = spot.id;
+      mapMarkers.push(marker);
+    });
+
+    // Fit bounds if we have markers
+    if (mapMarkers.length > 0) {
+      const group = L.featureGroup(mapMarkers);
+      map.fitBounds(group.getBounds().pad(0.1));
+    }
+  }
+
+  function highlightMarker(spotId) {
+    // Reset previous
+    if (highlightedMarker !== null) {
+      const prev = mapMarkers.find(m => m._spotId === highlightedMarker);
+      if (prev) {
+        const el = prev.getElement();
+        if (el) el.querySelector('.spot-marker').classList.remove('active');
+      }
+    }
+    // Highlight new
+    const marker = mapMarkers.find(m => m._spotId === spotId);
+    if (marker) {
+      const el = marker.getElement();
+      if (el) el.querySelector('.spot-marker').classList.add('active');
+      highlightedMarker = spotId;
+    }
+  }
+
+  function openModal(spot) {
+    const modal = $('#modal');
+    $('#modal-body').innerHTML = renderModal(spot);
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  // ── View Toggle ────────────────────────────────────────────
+  function setView(view) {
+    activeView = view;
+    const body = $('#results-body');
+    const mapContainer = $('#map-container');
+    const grid = $('#results-grid');
+
+    body.classList.remove('split-view', 'map-view');
+    mapContainer.classList.add('hidden');
+    grid.style.display = '';
+
+    if (view === 'map') {
+      body.classList.add('map-view');
+      mapContainer.classList.remove('hidden');
+      grid.style.display = 'none';
+      setTimeout(() => { if (map) map.invalidateSize(); }, 50);
+    } else if (view === 'split') {
+      body.classList.add('split-view');
+      mapContainer.classList.remove('hidden');
+      setTimeout(() => { if (map) map.invalidateSize(); }, 50);
+    }
   }
 
   // ── Search Flow ──────────────────────────────────────────────
   function doSearch() {
     const loading = $('#loading');
     const results = $('#results');
-    const hero = $('.hero');
+    const query = $('#location-input').value;
+    const center = getCityCenter(query);
 
     results.classList.add('hidden');
     loading.classList.remove('hidden');
@@ -248,9 +411,11 @@
 
     // Simulate network delay
     setTimeout(() => {
-      allSpots = generateSpots(12);
+      allSpots = generateSpots(12, center);
       loading.classList.add('hidden');
       results.classList.remove('hidden');
+      initMap(center);
+      setView(activeView);
       renderResults();
       results.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, rand(800, 1600));
@@ -307,17 +472,36 @@
       });
     });
 
+    // View toggle
+    $$('.view-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $$('.view-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        setView(btn.dataset.view);
+      });
+    });
+
     // Card clicks → modal
     document.addEventListener('click', (e) => {
       const card = e.target.closest('.spot-card');
       if (!card) return;
       const spot = allSpots.find(s => s.id === parseInt(card.dataset.id, 10));
       if (!spot) return;
-      const modal = $('#modal');
-      $('#modal-body').innerHTML = renderModal(spot);
-      modal.classList.remove('hidden');
-      document.body.style.overflow = 'hidden';
+      openModal(spot);
     });
+
+    // Card hover → highlight map marker
+    document.addEventListener('mouseenter', (e) => {
+      const card = e.target.closest('.spot-card');
+      if (!card) return;
+      const spotId = parseInt(card.dataset.id, 10);
+      highlightMarker(spotId);
+    }, true);
+    document.addEventListener('mouseleave', (e) => {
+      const card = e.target.closest('.spot-card');
+      if (!card) return;
+      highlightMarker(null);
+    }, true);
 
     // Close modal
     $('#modal').addEventListener('click', (e) => {
