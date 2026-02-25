@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuickNight - Find a Spot Tonight</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="app">
+    <!-- Hero / Landing -->
+    <header class="hero">
+      <div class="hero-overlay"></div>
+      <div class="hero-content">
+        <h1 class="logo">Quick<span>Night</span></h1>
+        <p class="tagline">Find a spot. Tonight.</p>
+        <div class="search-bar">
+          <div class="search-field">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            <input type="text" id="location-input" placeholder="City or neighborhood..." autocomplete="off">
+          </div>
+          <button id="use-location-btn" class="btn-location" title="Use my location">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4m10-10h-4M6 12H2"/></svg>
+          </button>
+          <button id="search-btn" class="btn-search">Find Spots</button>
+        </div>
+        <div class="quick-filters">
+          <button class="filter-chip active" data-filter="all">All</button>
+          <button class="filter-chip" data-filter="hotel">Hotels</button>
+          <button class="filter-chip" data-filter="boutique">Boutique</button>
+          <button class="filter-chip" data-filter="motel">Motels</button>
+          <button class="filter-chip" data-filter="airbnb">Short-stay</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Loading State -->
+    <div id="loading" class="loading hidden">
+      <div class="pulse-ring"></div>
+      <p>Scanning for tonight's spots...</p>
+    </div>
+
+    <!-- Results -->
+    <section id="results" class="results hidden">
+      <div class="results-header">
+        <h2>Available <span class="tonight-badge">Tonight</span></h2>
+        <div class="sort-controls">
+          <button class="sort-btn active" data-sort="recommended">Recommended</button>
+          <button class="sort-btn" data-sort="price-low">Price &darr;</button>
+          <button class="sort-btn" data-sort="price-high">Price &uarr;</button>
+          <button class="sort-btn" data-sort="distance">Nearest</button>
+        </div>
+      </div>
+      <div id="results-grid" class="results-grid"></div>
+    </section>
+
+    <!-- Spot Detail Modal -->
+    <div id="modal" class="modal hidden">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content">
+        <button class="modal-close">&times;</button>
+        <div id="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <p>&copy; 2026 QuickNight &mdash; No judgment. Just a room.</p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
